@@ -1,3 +1,5 @@
 .DS_Store
-*.toe.bak
-*.tmp
+# The project file goes on a release. See README.md.
+*.toe
+*.toe.*
+Backup/

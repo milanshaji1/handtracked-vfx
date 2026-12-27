@@ -1,35 +1,60 @@
 # Handtracked VFX
 
-A hand-tracked visual effect in TouchDesigner, inspired by the "manual tracking" trend seen on Instagram/TikTok. A quad is corner-pinned between three finger-pairs on each hand (thumb–index, index–middle, middle–pinky), masking a filtered copy of the webcam feed with a white outline on top.
+Hold both hands up to a webcam and three filtered windows stretch between your fingertips. It is a TouchDesigner project, inspired by the "manual tracking" edits people post on Instagram and TikTok.
 
-![Preview](media/preview.png)
+![A webcam frame. Three slanted bands join the fingers of the left and right hands, each with a different colour effect and a thin white outline](media/preview.png)
+
+## Try it
+
+You need a webcam and [TouchDesigner](https://derivative.ca/download) 2025.32820 or newer. The free non-commercial licence is enough.
+
+1. Download `handtracked-vfx.toe` (180 MB) from the [latest release](https://github.com/milanshaji1/handtracked-vfx/releases/latest).
+2. Open it. The hand-tracking plugin is already inside the project, so there is nothing else to install.
+3. Click the `MediaPipe` component and pick your camera from its **Webcam** menu. Your computer may ask for permission to use the camera.
+4. Press F1 to see the output on its own, and hold both hands up with your fingers spread.
+
+If nothing shows, check that the timeline is playing (the space bar starts and stops it), because hand tracking freezes while it is paused. If a window stretches oddly, move your hands into better light. MediaPipe needs a clear view of every fingertip.
 
 ## How it works
 
-- **MediaPipe-TouchDesigner** plugin provides real-time hand landmark tracking (21 points per hand, both hands).
-- Fingertip positions (`thumb_tip`, `index_finger_tip`, `middle_finger_tip`, `pinky_tip`) drive three Corner Pin TOPs, each spanning one finger-pair across both hands.
-- Each quad masks a differently-filtered, recoloured copy of the video:
-  - **Band 1** (thumb–index): RGB Contrast
-  - **Band 2** (index–middle): Pixel Relocator → recolour
-  - **Band 3** (middle–pinky): Solarize → recolour
-- Filters run *before* the mask, not after. Displacement effects (like Pixel Relocator) shift the alpha channel along with the colour, so masking first would let the effect spill outside its quad.
-- An Edge TOP outlines each quad; all layers composite over the live camera feed.
+```mermaid
+flowchart LR
+  cam[Webcam] --> mp["MediaPipe plugin<br/>21 points on each hand"]
+  mp --> corner["Corner Pin<br/>a quad between two fingers of each hand"]
+  corner --> gate["Gate<br/>off unless both hands are tracked"]
+  cam --> filter[Filter]
+  gate --> fill["Fill: the filtered picture, cut to the quad"]
+  filter --> fill
+  gate --> line["Edge: white outline"]
+  fill --> out[Composite over the camera picture]
+  line --> out
+  cam --> out
+```
 
-### Missing-hand handling
+The middle part runs three times, once for each pair of fingers:
 
-If only one hand is tracked (or a hand briefly drops out), the corresponding fingertip channels default to `(0, 0)`, and without correction this stretches a quad's corners toward the top-left of the frame, producing a visible smear. Each band has a `Level TOP` gate (`gate1`/`gate2`/`gate3`) that checks whether *both* the left-hand and right-hand corners for that band are actually tracked (not sitting at the zero-default), and sets the band's opacity to 0 if not. Effect bands disappear cleanly instead of showing corrupted geometry whenever fewer than two hands are in frame.
+| Window | Fingers | Filter |
+|---|---|---|
+| 1 | thumb and index | RGB Contrast |
+| 2 | index and middle | Pixel Relocator, then recoloured |
+| 3 | middle and little | Solarize, then recoloured |
 
-## Requirements
+The filters come with TouchDesigner, in its palette. Each one runs on the whole picture, and the quad cuts its shape out of the result. The order matters for Pixel Relocator, which moves the transparent pixels along with the rest: cut the shape first, and the effect spills outside it.
 
-- [TouchDesigner](https://derivative.ca/) (2025.x)
-- [MediaPipe for TouchDesigner](https://github.com/torinmb/mediapipe-touchdesigner) plugin, active and configured for hand + gesture detection
-- A webcam
+### When a hand leaves the picture
 
-## Running it
+The plugin reports a hand it has lost as zeros, and (0, 0) is the bottom-left corner of the frame. Left alone, all three windows would stretch down to that corner. So each quad goes through a Level TOP (`gate1`, `gate2` and `gate3`) that switches it off unless all four of its corners are tracked, and both the fill and the outline are taken after that gate. With one hand missing, you see the plain camera picture.
 
-Open `Hand Filter.toe`, confirm the webcam feed is live in the `video_in` node, and hold both hands up in frame with fingers spread. The Perform window (`out1`) shows the composited output.
+## Changing the project
 
-## Troubleshooting
+The project file is 180 MB, nearly all of it the plugin, so it is attached to each [release](https://github.com/milanshaji1/handtracked-vfx/releases) and not kept in git. Before publishing a new one, check it on a Mac that has TouchDesigner:
 
-- **Nothing tracks / all bands invisible with both hands up:** check the timeline is playing (`⏵` in the transport bar). TouchDesigner stops cooking entirely when paused, which silently freezes hand tracking.
-- **A band collapses or stretches oddly:** make sure both the fingertip and its pair are clearly in frame and well-lit. MediaPipe needs a clean view of both hands to resolve every landmark.
+```bash
+python3 scripts/check_project.py handtracked-vfx.toe --render
+```
+
+It unpacks a copy to look for network ports, home folder paths and quads that skip their gate. Then it opens TouchDesigner for a few seconds with made-up hand positions and a still picture, and checks that nothing is drawn when either hand is missing.
+
+## Licence
+
+My own work here is under the [MIT licence](LICENSE). Hand tracking is by [MediaPipe TouchDesigner](https://github.com/torinmb/mediapipe-touchdesigner), Torin Blankensmith's plugin for Google's MediaPipe. Their licences are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
